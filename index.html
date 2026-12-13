@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>腫瘤生長模型｜Gompertz 與治療時機（教育示意）</title>
+<meta name="description" content="以 Gompertz、指數與 logistic 模型示意腫瘤生長、倍增時間、偵測門檻與治療時機的教學模型。僅供教育用途，非醫療建議。">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#1c2733;--muted:#5b6b7a;--line:#d9e1e8;--accent:#b03a5b;--accent2:#2563eb;--accent3:#0e8a6d;--warn-bg:#fff3e0;--warn-line:#e8a13a;--warn-ink:#7a4a00}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Segoe UI","PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;background:var(--bg);color:var(--ink);line-height:1.65}
+.wrap{max-width:980px;margin:0 auto;padding:14px 14px 40px}
+header h1{font-size:1.55rem;margin:.4em 0 .15em;line-height:1.3}
+.sub{color:var(--muted);margin:0 0 12px;font-size:.95rem}
+.disclaimer{background:var(--warn-bg);border:2px solid var(--warn-line);color:var(--warn-ink);border-radius:12px;padding:12px 14px;font-size:.95rem;margin:12px 0}
+.disclaimer strong{font-size:1rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0;box-shadow:0 1px 3px rgba(20,40,60,.05)}
+.card h2{font-size:1.15rem;margin:.1em 0 .5em}
+.card h3{font-size:1rem;margin:1em 0 .4em}
+p{margin:.5em 0}
+.small{font-size:.86rem;color:var(--muted)}
+canvas{width:100%;height:auto;display:block;background:#fbfcfd;border:1px solid var(--line);border-radius:10px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:.86rem;margin:8px 2px 0}
+.legend span::before{content:"";display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle;background:var(--c,#999)}
+.controls{display:grid;grid-template-columns:1fr;gap:10px 22px;margin:12px 0}
+@media(min-width:640px){.controls{grid-template-columns:1fr 1fr}}
+.ctl label{display:flex;justify-content:space-between;font-size:.9rem;font-weight:600}
+.ctl label output{font-weight:700;color:var(--accent)}
+.ctl input[type=range]{width:100%;accent-color:var(--accent);height:28px}
+.ctl .hint{font-size:.78rem;color:var(--muted);margin-top:-2px}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+button{font:inherit;font-size:.9rem;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;min-height:40px}
+button:hover{border-color:var(--accent)}
+button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
+.stat{background:#f7f9fb;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.stat .k{font-size:.78rem;color:var(--muted)}
+.stat .v{font-size:1.12rem;font-weight:800;line-height:1.35}
+.stat .u{font-size:.78rem;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:.9rem;margin:10px 0}
+th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+th{background:#f0f4f8}
+.formula{background:#f7f9fb;border:1px dashed var(--line);border-radius:10px;padding:10px 14px;font-family:Georgia,"Times New Roman",serif;font-size:1rem;overflow-x:auto;white-space:nowrap}
+.bar-row{display:grid;grid-template-columns:118px 1fr 92px;gap:8px;align-items:center;font-size:.86rem;margin:6px 0}
+.bar-track{background:#e8edf1;border-radius:6px;height:18px;overflow:hidden}
+.bar-fill{height:100%;border-radius:6px}
+footer{color:var(--muted);font-size:.86rem;margin-top:22px;border-top:1px solid var(--line);padding-top:14px}
+.tag{display:inline-block;background:#fdeef2;color:var(--accent);border:1px solid #f3c3d0;border-radius:999px;padding:0 9px;font-size:.78rem;font-weight:700;vertical-align:middle}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>腫瘤生長模型 <span class="tag">教學模型・示意參數</span></h1>
+<p class="sub">Gompertz 生長曲線、倍增時間、偵測門檻，以及手術減積／化療 log-kill／抗藥性次克隆的時機示意。所有數字都是為了理解概念而選的示意值，不是任何真實腫瘤的預測。</p>
+</header>
+
+<div class="disclaimer" role="note">
+<strong>⚠ 非醫療建議：</strong>本站僅供教育用途，<strong>非醫療建議，不能用於診斷或治療</strong>，也不能用來推估任何個人的病情、預後或治療效果。真實腫瘤的生長與治療反應因癌別、基因、部位與個人狀況而異；任何健康疑慮請諮詢合格醫療專業人員。
+</div>
+
+<section class="card">
+<h2>1. 三種生長模型：指數、logistic、Gompertz</h2>
+<p>腫瘤細胞數 <em>N</em> 隨時間 <em>t</em> 的變化，常用三種理想化模型描述。三者在「很小」時看起來都像指數生長，差別在於：當腫瘤變大、養分與空間受限時，生長速率如何放慢。</p>
+<div class="formula">指數： dN/dt = r·N &nbsp;&nbsp;|&nbsp;&nbsp; logistic： dN/dt = r·N·(1 − N/K) &nbsp;&nbsp;|&nbsp;&nbsp; Gompertz： dN/dt = α·N·ln(K/N)</div>
+<p class="small"><em>K</em> 是「承載上限」（carrying capacity，示意值）；Gompertz 的閉合解為 N(t) = K·exp( ln(N₀/K)·e<sup>−αt</sup> )。下圖讓三個模型從同一個起始細胞數、同一個「初始倍增時間」出發，比較它們如何分岔。縱軸是對數尺度（log₁₀ 細胞數）：每上升 1 格 = 細胞數變 10 倍。</p>
+<div class="controls">
+<div class="ctl"><label>初始倍增時間 <output id="oTd">45 天</output></label>
+<input type="range" id="sTd" min="20" max="300" step="5" value="45">
+<div class="hint">腫瘤還很小時，細胞數翻倍所需的時間（示意）。</div></div>
+<div class="ctl"><label>承載上限 K <output id="oK">10¹³ 細胞</output></label>
+<input type="range" id="sK" min="11" max="14" step="0.5" value="13">
+<div class="hint">模型假設的生長上限，純屬示意（10¹² 細胞約 1 公斤量級）。</div></div>
+<div class="ctl"><label>觀察期間 <output id="oYears">10 年</output></label>
+<input type="range" id="sYears" min="2" max="15" step="1" value="10">
+<div class="hint">從 1 個細胞開始往後看幾年。</div></div>
+<div class="ctl"><label>偵測門檻 <output id="oDet">10⁹ 細胞（約 Ø1.2 cm）</output></label>
+<input type="range" id="sDet" min="7" max="11" step="0.5" value="9">
+<div class="hint">影像／觸診「看得見」的量級示意（10⁹ 細胞 ≈ 1 cm³）。</div></div>
+</div>
+<canvas id="cvGrowth" width="900" height="460" aria-label="三種生長模型比較圖"></canvas>
+<div class="legend">
+<span style="--c:#b03a5b">Gompertz</span>
+<span style="--c:#2563eb">logistic</span>
+<span style="--c:#0e8a6d">指數（無上限）</span>
+<span style="--c:#e8a13a">偵測門檻</span>
+</div>
+<div class="stats">
+<div class="stat"><div class="k">Gompertz 到達偵測門檻</div><div class="v" id="stDetTime">–</div><div class="u">從 1 個細胞起算</div></div>
+<div class="stat"><div class="k">偵測門檻時的倍增時間</div><div class="v" id="stTdDet">–</div><div class="u">Gompertz：已比初始慢</div></div>
+<div class="stat"><div class="k">10¹² 細胞時的倍增時間</div><div class="v" id="stTdBig">–</div><div class="u">越大長得越「慢」（比例上）</div></div>
+<div class="stat"><div class="k">指數模型同期間到達</div><div class="v" id="stExpEnd">–</div><div class="u">無上限會衝到不合理大小</div></div>
+</div>
+<p><strong>怎麼讀：</strong>指數模型在對數圖上是直線，永遠不會放慢，很快就超過任何合理大小——所以真實腫瘤不可能長期純指數生長。logistic 與 Gompertz 都會趨近上限 <em>K</em> 而趨緩；差別在 Gompertz 的「相對生長速率」從一開始就持續下降（倍增時間不斷拉長），這比較接近許多實體腫瘤在動物與臨床觀察中的型態，因此常被用在治療時機的理論討論（見第 3 節 Norton–Simon 想法）。</p>
+</section>
+
+<section class="card">
+<h2>2. 為什麼腫瘤好像「突然出現」？偵測門檻與倍增的數學</h2>
+<p>從 1 個細胞長到約 10⁹ 個細胞（約 1 cm³、直徑約 1.2 cm，影像上才比較看得見）需要約 <strong>30 次倍增</strong>；再從 10⁹ 長到 10¹²（約 1 公斤量級）只需要約 <strong>10 次倍增</strong>。也就是說，腫瘤「一生」的大部分時間都在偵測門檻以下，最後幾次倍增才跨過門檻——這就是它看起來像突然冒出來的原因，而不是它真的在一夜之間長出來。</p>
+<div id="doublingBars"></div>
+<div class="stats">
+<div class="stat"><div class="k">1 → 偵測門檻的倍增次數</div><div class="v" id="stDbl1">–</div><div class="u">log₂(門檻細胞數)</div></div>
+<div class="stat"><div class="k">偵測門檻 → 10¹² 的倍增次數</div><div class="v" id="stDbl2">–</div><div class="u">只剩最後幾次倍增</div></div>
+<div class="stat"><div class="k">門檻以下占總時間比例</div><div class="v" id="stInvisible">–</div><div class="u">Gompertz 模型、至 10¹² 為止</div></div>
+<div class="stat"><div class="k">門檻大小換算直徑</div><div class="v" id="stDiam">–</div><div class="u">假設球形、10⁹ 細胞 ≈ 1 cm³</div></div>
+</div>
+<p class="small">注意：這是簡化的量級估算。真實偵測能力依部位、影像技術與腫瘤特性而異，許多腫瘤在更小或更大時被發現；「看不見」也不等於不存在。這一段只是說明倍增數學的直覺，<strong>不是篩檢或就醫時機的建議</strong>。</p>
+</section>
+
+<section class="card">
+<h2>3. 治療時機示意：減積、log-kill 與再生長</h2>
+<p>以下情境從「剛跨過偵測門檻（10⁹ 細胞）」開始，用 Gompertz 方程以 RK4 數值積分逐日模擬。治療被簡化成瞬間的「對數殺傷」（log-kill）：殺掉 90% = 1 個 log、99% = 2 個 log、99.9% = 3 個 log。兩次治療之間，殘存細胞會再生長——而且依 Gompertz，腫瘤越小、<em>相對</em>生長速率越快（倍增時間越短），這正是下方曲線在低點回彈陡峭的原因。</p>
+<div class="btnrow" id="scenarioRow" role="group" aria-label="治療情境">
+<button data-scenario="none" aria-pressed="false">無治療（對照）</button>
+<button data-scenario="surgery" aria-pressed="false">手術減積</button>
+<button data-scenario="chemo" aria-pressed="true">化療週期 log-kill</button>
+<button data-scenario="combo" aria-pressed="false">手術＋化療</button>
+<button data-scenario="resistant" aria-pressed="false">含抗藥性次克隆</button>
+</div>
+<div class="controls">
+<div class="ctl"><label>偵測大小時的倍增時間 <output id="oTdTx">60 天</output></label>
+<input type="range" id="sTdTx" min="20" max="200" step="5" value="60">
+<div class="hint">決定 Gompertz α；腫瘤縮小後倍增會自動變快。</div></div>
+<div class="ctl"><label>手術減積幅度 <output id="oSurg">3 log（99.9%）</output></label>
+<input type="range" id="sSurg" min="1" max="5" step="0.5" value="3">
+<div class="hint">第 0 天瞬間移除的比例（示意）。</div></div>
+<div class="ctl"><label>每週期化療殺傷 <output id="oKill">1 log（90%）</output></label>
+<input type="range" id="sKill" min="0.5" max="3" step="0.5" value="1">
+<div class="hint">對敏感細胞的 log-kill（示意）。</div></div>
+<div class="ctl"><label>化療週期數 <output id="oCycles">6 次</output></label>
+<input type="range" id="sCycles" min="1" max="12" step="1" value="6">
+<div class="hint">第 0 天起，每隔一個間隔給一次。</div></div>
+<div class="ctl"><label>週期間隔 <output id="oInterval">21 天</output></label>
+<input type="range" id="sInterval" min="7" max="42" step="7" value="21">
+<div class="hint">間隔越長，週期之間再生長越多。</div></div>
+<div class="ctl"><label>抗藥性次克隆初始比例 <output id="oRes">10⁻⁴</output></label>
+<input type="range" id="sRes" min="-6" max="-2" step="1" value="-4">
+<div class="hint">僅「含抗藥性次克隆」情境：化療對它幾乎無效（示意）。</div></div>
+</div>
+<canvas id="cvTx" width="900" height="460" aria-label="治療情境模擬圖"></canvas>
+<div class="legend">
+<span style="--c:#b03a5b">總細胞數</span>
+<span style="--c:#7c3aed">抗藥性次克隆（若有）</span>
+<span style="--c:#e8a13a">偵測門檻 10⁹</span>
+<span style="--c:#999">治療時點（▼）</span>
+</div>
+<div class="stats">
+<div class="stat"><div class="k">最低點（nadir）</div><div class="v" id="stNadir">–</div><div class="u" id="stNadirDay">–</div></div>
+<div class="stat"><div class="k">回到偵測門檻的時間</div><div class="v" id="stRegrow">–</div><div class="u">治療開始後（示意）</div></div>
+<div class="stat"><div class="k">3 年後細胞數</div><div class="v" id="stFinal">–</div><div class="u">模擬終點</div></div>
+<div class="stat"><div class="k">最低點倍增時間</div><div class="v" id="stTdNadir">–</div><div class="u">越小長越快（比例上）</div></div>
+</div>
+<h3>Norton–Simon 想法（簡化版）</h3>
+<p>腫瘤學家 Norton 與 Simon 提出：化療的殺傷速率與腫瘤當下的「生長速率」成正比——長得越快的腫瘤，對治療越敏感（也越容易再長回來）。在 Gompertz 模型裡，<em>相對</em>生長速率在腫瘤小時最高；因此「縮小間隔、趁再生長還沒補回來就給下一劑」（dose-dense 概念）與「先減積、再用化療清殘存」等策略，在理論上就是在和這條再生長曲線賽跑。你可以用上面的滑桿驗證直覺：把週期間隔從 21 天拉長到 42 天，看最低點如何變淺、治療結束後回彈的間隔如何縮短。</p>
+<p><strong>抗藥性次克隆：</strong>若一開始就存在極少量對化療不敏感的細胞，治療會先把敏感族群壓下去（曲線看似反應很好），但抗藥族群在競爭變少後持續長大，最終主導復發——這是「反應後復發」的一種經典理論解釋。把初始比例從 10⁻⁶ 調到 10⁻²，可以看到復發時間如何提前。</p>
+<p class="small">以上全部是<strong>教學示意</strong>：真實治療的劑量、間隔、組合與時機牽涉毒性、藥物動力學、免疫、微環境與個別癌別證據，絕不能用這個模型做任何治療決定。</p>
+</section>
+
+<section class="card">
+<h2>4. 模型比較一覽</h2>
+<table>
+<tr><th>模型</th><th>相對生長速率 (1/N)·dN/dt</th><th>倍增時間</th><th>教學重點</th></tr>
+<tr><td>指數</td><td>常數 r</td><td>固定</td><td>短期近似；長期必然高估。</td></tr>
+<tr><td>logistic</td><td>r·(1 − N/K)，隨 N 線性下降</td><td>隨 N 拉長</td><td>對稱的 S 形曲線，生長最快在 N = K/2。</td></tr>
+<tr><td>Gompertz</td><td>α·ln(K/N)，隨 ln N 下降</td><td>隨 N 拉長（更早開始）</td><td>不對稱 S 形；絕對生長 dN/dt 在 N = K/e 最大，常連結 Norton–Simon 討論。</td></tr>
+</table>
+<p class="small">延伸閱讀方向（概念名詞）：Gompertzian growth、log-kill hypothesis（Skipper）、Norton–Simon hypothesis、dose-dense chemotherapy、clonal evolution / resistant subclone。請以教科書與同儕審查文獻為準，本頁不提供文獻引用與臨床資訊。</p>
+</section>
+
+<footer>
+<p><strong>免責聲明：</strong>本站僅供教育用途，非醫療建議，不能用於診斷或治療。所有參數（倍增時間、承載上限、log-kill、抗藥比例等）皆為示意／教學模型，不代表任何真實腫瘤或治療的效果。健康問題請諮詢合格醫療專業人員。</p>
+<p>單一 HTML 檔案、無外部依賴、可離線使用。細胞數與直徑換算採 10⁹ 細胞 ≈ 1 cm³ 的粗略量級假設。</p>
+</footer>
+</div>
+<script>
+"use strict";
+/* ---------- core math (pure functions, exposed for tests) ---------- */
+function exponential(t,N0,r){return N0*Math.exp(r*t);}
+function logistic(t,N0,K,r){return K/(1+((K-N0)/N0)*Math.exp(-r*t));}
+function gompertz(t,N0,K,alpha){return K*Math.exp(Math.log(N0/K)*Math.exp(-alpha*t));}
+/* alpha such that doubling time at size N equals Td: Td = ln2/(alpha*ln(K/N)) */
+function alphaForDoubling(Td,N,K){return Math.LN2/(Td*Math.log(K/N));}
+function doublingTimeGompertz(N,K,alpha){return Math.LN2/(alpha*Math.log(K/N));}
+function specificGrowthGompertz(N,K,alpha){return alpha*Math.log(K/N);}
+/* inverse of gompertz: time to reach size N from N0 */
+function timeToReachGompertz(N,N0,K,alpha){
+  return -Math.log(Math.log(N/K)/Math.log(N0/K))/alpha;
+}
+function diameterCm(N){ /* 1e9 cells ~ 1 cm^3, sphere */
+  var V=N/1e9; return Math.cbrt(6*V/Math.PI);
+}
+function doublings(from,to){return Math.log2(to/from);}
+
+/* ---------- treatment simulation (RK4, daily steps) ----------
+   Two subpopulations sharing carrying capacity K:
+     dNs/dt = alpha*Ns*ln(K/(Ns+Nr)),  dNr/dt = alpha*Nr*ln(K/(Ns+Nr))
+   Events apply instant fractional (log) kill. Deterministic. */
+var TX={startN:1e9,K:1e13,horizonDays:3*365};
+function simulateTreatment(opts){
+  opts=opts||{};
+  var scenario=opts.scenario||"chemo";
+  var TdAtStart=opts.TdAtStart!=null?opts.TdAtStart:60;
+  var K=opts.K||TX.K, startN=opts.startN||TX.startN;
+  var horizon=opts.horizonDays||TX.horizonDays;
+  var surgLog=opts.surgLog!=null?opts.surgLog:3;
+  var killLog=opts.killLog!=null?opts.killLog:1;
+  var cycles=opts.cycles!=null?opts.cycles:6;
+  var interval=opts.interval!=null?opts.interval:21;
+  var resFrac=opts.resFrac!=null?opts.resFrac:1e-4;
+  var alpha=alphaForDoubling(TdAtStart,startN,K);
+  var hasRes=(scenario==="resistant");
+  var Ns=hasRes?startN*(1-resFrac):startN;
+  var Nr=hasRes?startN*resFrac:0;
+  var events={}; /* day -> function */
+  function addEvent(day,fn){(events[day]=events[day]||[]).push(fn);}
+  if(scenario==="surgery"||scenario==="combo"){
+    addEvent(0,function(){var f=Math.pow(10,-surgLog);Ns*=f;Nr*=f;});
+  }
+  if(scenario==="chemo"||scenario==="combo"||scenario==="resistant"){
+    var startDay=(scenario==="combo")?14:0;
+    for(var i=0;i<cycles;i++){
+      (function(){addEvent(startDay+i*interval,function(){
+        Ns*=Math.pow(10,-killLog);
+        Nr*=0.9; /* resistant subclone: only ~10% killed (illustrative) */
+      });})();
+    }
+  }
+  function deriv(ns,nr){
+    var tot=Math.max(ns+nr,1e-12);
+    var g=alpha*Math.log(K/tot);
+    return [g*ns,g*nr];
+  }
+  var series=[],nadir=Infinity,nadirDay=0,regrowDay=null,below=false;
+  var dt=0.5;
+  for(var day=0;day<=horizon;day++){
+    if(events[day])events[day].forEach(function(fn){fn();});
+    var total=Ns+Nr;
+    series.push({t:day,total:total,sensitive:Ns,resistant:Nr});
+    if(total<nadir){nadir=total;nadirDay=day;}
+    if(total<startN)below=true;
+    if(below&&regrowDay===null&&total>=startN&&day>0)regrowDay=day;
+    if(day===horizon)break;
+    for(var s=0;s<1/dt;s++){ /* RK4 substeps of dt days */
+      var k1=deriv(Ns,Nr);
+      var k2=deriv(Ns+k1[0]*dt/2,Nr+k1[1]*dt/2);
+      var k3=deriv(Ns+k2[0]*dt/2,Nr+k2[1]*dt/2);
+      var k4=deriv(Ns+k3[0]*dt,Nr+k3[1]*dt);
+      Ns=Math.max(0,Ns+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6);
+      Nr=Math.max(0,Nr+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6);
+    }
+  }
+  return {series:series,alpha:alpha,nadir:nadir,nadirDay:nadirDay,
+    regrowDay:regrowDay,final:series[series.length-1].total,
+    eventDays:Object.keys(events).map(Number).sort(function(a,b){return a-b;}),
+    scenario:scenario};
+}
+
+/* ---------- formatting ---------- */
+var SUP={"-":"⁻","0":"⁰","1":"¹","2":"²","3":"³","4":"⁴","5":"⁵","6":"⁶","7":"⁷","8":"⁸","9":"⁹",".":"·"};
+function sup(x){return String(x).split("").map(function(c){return SUP[c]||c;}).join("");}
+function fmtCells(N){
+  if(!isFinite(N))return "∞";
+  if(N<1)return N.toFixed(2)+" 細胞";
+  var e=Math.floor(Math.log10(N)),m=N/Math.pow(10,e);
+  if(e<3)return Math.round(N).toLocaleString()+" 細胞";
+  return m.toFixed(1)+"×10"+sup(e)+" 細胞";
+}
+function fmtDays(d){
+  if(d==null||!isFinite(d))return "期間內未發生";
+  if(d<90)return Math.round(d)+" 天";
+  if(d<730)return Math.round(d)+" 天（約 "+(d/30.44).toFixed(1)+" 個月）";
+  return (d/365.25).toFixed(1)+" 年";
+}
+
+/* ---------- chart helper ---------- */
+function setupCanvas(cv){
+  var ctx=cv.getContext&&cv.getContext("2d");
+  if(!ctx)return null;
+  var w=cv.clientWidth||900,h=Math.round(w*0.51);
+  var dpr=Math.min(window.devicePixelRatio||1,2);
+  cv.width=w*dpr;cv.height=h*dpr;cv.style.height=h+"px";
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  return {ctx:ctx,w:w,h:h};
+}
+function drawLogChart(cv,seriesList,opts){
+  var s=setupCanvas(cv);if(!s)return;
+  var ctx=s.ctx,W=s.w,H=s.h;
+  var padL=52,padR=14,padT=16,padB=38;
+  var xMax=opts.xMax,yMin=opts.yMin,yMax=opts.yMax;
+  function X(t){return padL+(W-padL-padR)*t/xMax;}
+  function Y(logN){return padT+(H-padT-padB)*(1-(logN-yMin)/(yMax-yMin));}
+  ctx.clearRect(0,0,W,H);
+  ctx.font="11px sans-serif";ctx.textBaseline="middle";
+  for(var e=Math.ceil(yMin);e<=yMax;e+=2){
+    ctx.strokeStyle="#e3eaf0";ctx.beginPath();ctx.moveTo(padL,Y(e));ctx.lineTo(W-padR,Y(e));ctx.stroke();
+    ctx.fillStyle="#5b6b7a";ctx.textAlign="right";
+    ctx.fillText("10"+sup(e),padL-6,Y(e));
+  }
+  ctx.textAlign="center";
+  var xStep=opts.xStep,xUnit=opts.xUnit;
+  for(var t=0;t<=xMax+1e-9;t+=xStep){
+    ctx.strokeStyle="#eef2f5";ctx.beginPath();ctx.moveTo(X(t),padT);ctx.lineTo(X(t),H-padB);ctx.stroke();
+    ctx.fillStyle="#5b6b7a";ctx.fillText(opts.xLabel(t),X(t),H-padB+14);
+  }
+  ctx.fillStyle="#5b6b7a";ctx.fillText(xUnit,(padL+W-padR)/2,H-8);
+  ctx.save();ctx.translate(13,(padT+H-padB)/2);ctx.rotate(-Math.PI/2);
+  ctx.fillText("細胞數（log₁₀）",0,0);ctx.restore();
+  (opts.hlines||[]).forEach(function(hl){
+    ctx.strokeStyle=hl.color;ctx.setLineDash([6,4]);ctx.beginPath();
+    ctx.moveTo(padL,Y(hl.logN));ctx.lineTo(W-padR,Y(hl.logN));ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle=hl.color;ctx.textAlign="left";ctx.fillText(hl.label,padL+6,Y(hl.logN)-9);
+  });
+  (opts.vmarks||[]).forEach(function(t){
+    ctx.fillStyle="#888";ctx.beginPath();
+    ctx.moveTo(X(t)-4,padT+2);ctx.lineTo(X(t)+4,padT+2);ctx.lineTo(X(t),padT+10);ctx.fill();
+  });
+  seriesList.forEach(function(sr){
+    ctx.strokeStyle=sr.color;ctx.lineWidth=sr.width||2.4;ctx.beginPath();
+    var started=false;
+    sr.points.forEach(function(p){
+      if(p[1]<yMin-0.5||p[1]>yMax+0.5){started=false;return;}
+      var x=X(p[0]),y=Y(Math.max(yMin,Math.min(yMax,p[1])));
+      if(!started){ctx.moveTo(x,y);started=true;}else ctx.lineTo(x,y);
+    });
+    ctx.stroke();ctx.lineWidth=1;
+  });
+}
+
+/* ---------- state + UI ---------- */
+var state={scenario:"chemo"};
+function $(id){return document.getElementById(id);}
+function readGrowth(){
+  return {Td:+$("sTd").value,K:Math.pow(10,+$("sK").value),
+    years:+$("sYears").value,det:Math.pow(10,+$("sDet").value)};
+}
+function renderGrowth(){
+  var g=readGrowth(),N0=1;
+  var r=Math.LN2/g.Td;
+  var alpha=alphaForDoubling(g.Td,N0,g.K);
+  $("oTd").textContent=g.Td+" 天";
+  $("oK").textContent="10"+sup(Math.log10(g.K))+" 細胞";
+  $("oYears").textContent=g.years+" 年";
+  $("oDet").textContent="10"+sup(Math.log10(g.det))+" 細胞（約 Ø"+diameterCm(g.det).toFixed(1)+" cm）";
+  var days=g.years*365.25,pts={gomp:[],logi:[],expo:[]};
+  for(var i=0;i<=240;i++){
+    var t=days*i/240;
+    pts.gomp.push([t/365.25,Math.log10(gompertz(t,N0,g.K,alpha))]);
+    pts.logi.push([t/365.25,Math.log10(logistic(t,N0,g.K,r))]);
+    pts.expo.push([t/365.25,Math.log10(exponential(t,N0,r))]);
+  }
+  drawLogChart($("cvGrowth"),[
+    {points:pts.expo,color:"#0e8a6d"},
+    {points:pts.logi,color:"#2563eb"},
+    {points:pts.gomp,color:"#b03a5b",width:3}
+  ],{xMax:g.years,yMin:0,yMax:Math.log10(g.K)+0.6,xStep:g.years>10?2:1,xUnit:"年（從 1 個細胞起）",
+     xLabel:function(t){return t+" 年";},
+     hlines:[{logN:Math.log10(g.det),color:"#e8a13a",label:"偵測門檻"}]});
+  var tDet=timeToReachGompertz(g.det,N0,g.K,alpha);
+  var tBig=timeToReachGompertz(1e12,N0,g.K,alpha);
+  $("stDetTime").textContent=fmtDays(tDet);
+  $("stTdDet").textContent=Math.round(doublingTimeGompertz(g.det,g.K,alpha))+" 天";
+  $("stTdBig").textContent=Math.round(doublingTimeGompertz(1e12,g.K,alpha))+" 天";
+  $("stExpEnd").textContent=fmtCells(exponential(days,N0,r));
+  /* section 2 */
+  var d1=doublings(1,g.det),d2=doublings(g.det,1e12);
+  $("stDbl1").textContent=d1.toFixed(1)+" 次";
+  $("stDbl2").textContent=d2.toFixed(1)+" 次";
+  $("stInvisible").textContent=(100*tDet/tBig).toFixed(0)+"%";
+  $("stDiam").textContent="Ø "+diameterCm(g.det).toFixed(2)+" cm";
+  var total=d1+d2;
+  $("doublingBars").innerHTML=
+    barRow("1 → 偵測門檻",d1,total,"#5b6b7a",d1.toFixed(1)+" 次倍增（看不見）")+
+    barRow("門檻 → 10¹²",d2,total,"#b03a5b",d2.toFixed(1)+" 次倍增（看得見）");
+  state.growth=g;state.alpha=alpha;
+}
+function barRow(label,val,total,color,text){
+  return '<div class="bar-row"><span>'+label+'</span><div class="bar-track">'+
+    '<div class="bar-fill" style="width:'+(100*val/total).toFixed(1)+'%;background:'+color+'"></div></div>'+
+    '<span>'+text+'</span></div>';
+}
+function readTx(){
+  return {scenario:state.scenario,TdAtStart:+$("sTdTx").value,
+    surgLog:+$("sSurg").value,killLog:+$("sKill").value,
+    cycles:+$("sCycles").value,interval:+$("sInterval").value,
+    resFrac:Math.pow(10,+$("sRes").value)};
+}
+function renderTx(){
+  var o=readTx();
+  $("oTdTx").textContent=o.TdAtStart+" 天";
+  $("oSurg").textContent=o.surgLog+" log（"+(100*(1-Math.pow(10,-o.surgLog))).toFixed(o.surgLog>=3?1:0)+"%）";
+  $("oKill").textContent=o.killLog+" log（"+(100*(1-Math.pow(10,-o.killLog))).toFixed(o.killLog>=2?0:1)+"%）";
+  $("oCycles").textContent=o.cycles+" 次";
+  $("oInterval").textContent=o.interval+" 天";
+  $("oRes").textContent="10"+sup(Math.log10(o.resFrac));
+  var res=simulateTreatment(o);
+  state.txResult=res;
+  var pts=res.series.filter(function(_,i){return i%3===0;})
+    .map(function(p){return [p.t/30.44,Math.log10(Math.max(p.total,1e-6))];});
+  var series=[{points:pts,color:"#b03a5b",width:3}];
+  if(o.scenario==="resistant"){
+    series.push({points:res.series.filter(function(_,i){return i%3===0;})
+      .map(function(p){return [p.t/30.44,Math.log10(Math.max(p.resistant,1e-6))];}),
+      color:"#7c3aed",width:2.2});
+  }
+  drawLogChart($("cvTx"),series,
+    {xMax:36,yMin:0,yMax:13,xStep:6,xUnit:"月（治療開始後）",
+     xLabel:function(t){return t+" 月";},
+     hlines:[{logN:9,color:"#e8a13a",label:"偵測門檻 10⁹"}],
+     vmarks:res.eventDays.map(function(d){return d/30.44;})});
+  $("stNadir").textContent=fmtCells(res.nadir);
+  $("stNadirDay").textContent="第 "+res.nadirDay+" 天";
+  $("stRegrow").textContent=res.regrowDay==null?"3 年內未回到門檻":fmtDays(res.regrowDay);
+  $("stFinal").textContent=fmtCells(res.final);
+  $("stTdNadir").textContent=res.nadir>1?
+    Math.round(doublingTimeGompertz(Math.max(res.nadir,2),TX.K,res.alpha))+" 天":"—";
+}
+function setScenario(name){
+  state.scenario=name;
+  var btns=document.querySelectorAll("#scenarioRow button");
+  btns.forEach(function(b){b.setAttribute("aria-pressed",b.dataset.scenario===name?"true":"false");});
+  renderTx();
+}
+["sTd","sK","sYears","sDet"].forEach(function(id){$(id).addEventListener("input",renderGrowth);});
+["sTdTx","sSurg","sKill","sCycles","sInterval","sRes"].forEach(function(id){$(id).addEventListener("input",renderTx);});
+document.querySelectorAll("#scenarioRow button").forEach(function(b){
+  b.addEventListener("click",function(){setScenario(b.dataset.scenario);});
+});
+window.addEventListener("resize",function(){renderGrowth();renderTx();});
+renderGrowth();renderTx();
+
+window.__app={
+  exponential:exponential,logistic:logistic,gompertz:gompertz,
+  alphaForDoubling:alphaForDoubling,doublingTimeGompertz:doublingTimeGompertz,
+  specificGrowthGompertz:specificGrowthGompertz,
+  timeToReachGompertz:timeToReachGompertz,diameterCm:diameterCm,
+  doublings:doublings,simulateTreatment:simulateTreatment,
+  setScenario:setScenario,state:state,TX:TX,fmtCells:fmtCells
+};
+</script>
+</body>
+</html>
